@@ -12,6 +12,30 @@ from climbench_submit import cli, client
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def no_credential_env(monkeypatch):
+    monkeypatch.delenv("CLIMBENCH_EMAIL", raising=False)
+    monkeypatch.delenv("CLIMBENCH_PASSWORD", raising=False)
+
+
+def test_credentials_from_environment(tmp_path, monkeypatch):
+    def handle(request):
+        assert json.loads(request.content) == {
+            "email": "user@example.org",
+            "password": "secret",
+        }
+        return httpx.Response(401, json={"detail": "Stop after login."})
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs: client)
+    monkeypatch.setenv("CLIMBENCH_EMAIL", "user@example.org")
+    monkeypatch.setenv("CLIMBENCH_PASSWORD", "secret")
+    result = runner.invoke(cli.submit_app, ["--platform-url", "https://example.org"])
+    assert result.exit_code == 1 and "Stop after login." in result.output
+    assert "Email address: user@example.org" in result.output
+    assert "secret" not in result.output
+
+
 def test_submission_auth_task_selection_and_upload(tmp_path, monkeypatch):
     prediction = tmp_path / "predictions.nc"
     prediction.write_bytes(b"model output")
@@ -61,7 +85,7 @@ def test_submission_auth_task_selection_and_upload(tmp_path, monkeypatch):
     monkeypatch.setattr(
         cli,
         "_submission_metadata",
-        lambda user: {
+        lambda user, prefill: {
             "method_name": "Demo",
             "method_type": "baseline",
             "leakage_statement": "No leakage",
@@ -144,7 +168,7 @@ def test_submission_uploads_directly_to_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(
         cli,
         "_submission_metadata",
-        lambda user: {"method_name": "Demo", "method_type": "baseline"},
+        lambda user, prefill: {"method_name": "Demo", "method_type": "baseline"},
     )
     progress = []
     real_progress = cli.upload_progress
@@ -295,3 +319,101 @@ def test_submission_metadata_leaves_prediction_type_to_platform(monkeypatch):
     assert metadata["authors"] == "Ada"
     assert "deterministic_run" not in metadata
     assert not any("deterministic" in text.lower() and "run" in text.lower() for text in prompts)
+
+
+def test_submission_metadata_prefill_skips_prompts(monkeypatch):
+    prompts = []
+
+    def prompt(text, default="", **kwargs):
+        del kwargs
+        prompts.append(text)
+        return default
+
+    def confirm(text, default=False):
+        prompts.append(text)
+        return default
+
+    monkeypatch.setattr(client.typer, "prompt", prompt)
+    monkeypatch.setattr(client.typer, "confirm", confirm)
+
+    metadata = client._submission_metadata(
+        {},
+        {
+            "method_name": "UNet",
+            "organization": "Example Lab",
+            "parameter_count": 12,
+            "pretrained": True,
+        },
+    )
+
+    assert metadata["method_name"] == "UNet"
+    assert metadata["organization"] == "Example Lab"
+    assert metadata["parameter_count"] == "12"
+    assert metadata["pretrained"] == "on"
+    assert not any(
+        text.startswith(("Method name", "Organization", "Parameter count", "Is the model"))
+        for text in prompts
+    )
+    assert "Notes [OPTIONAL]" in prompts
+
+
+def test_prefill_file_validation(tmp_path):
+    good = tmp_path / "prefill.yaml"
+    good.write_text("method_name: UNet\npretrained: false\nruntime_metadata: ~/t.yaml\n")
+    assert cli.load_prefill(good) == {
+        "method_name": "UNet",
+        "pretrained": False,
+        "runtime_metadata": "~/t.yaml",
+    }
+    assert cli.load_prefill(None) == {}
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("method_nam: UNet\n")
+    with pytest.raises(cli.typer.BadParameter, match="method_nam"):
+        cli.load_prefill(bad)
+    bad.write_text("pretrained: 'no'\n")
+    with pytest.raises(cli.typer.BadParameter, match="true or false"):
+        cli.load_prefill(bad)
+
+
+def test_prefilled_runtime_metadata_is_uploaded(tmp_path, monkeypatch):
+    prediction, runtime = tmp_path / "predictions.nc", tmp_path / "training.yaml"
+    prediction.write_bytes(b"model output")
+    runtime.write_text("gpu_count: 2\n")
+    prefill = tmp_path / "prefill.yaml"
+    prefill.write_text(f"runtime_metadata: {runtime}\n")
+
+    def handle(request):
+        if request.url.path.endswith("/auth/login/"):
+            return httpx.Response(200, json={"access": "private-token", "user": {}})
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "task-uuid",
+                        "task_id": "demo",
+                        "version": "1",
+                        "name": "Demo",
+                        "task_family": "infilling",
+                    }
+                ],
+            )
+        if request.url.path.endswith("/uploads/start/"):
+            return httpx.Response(409, json={"code": "direct_upload_unavailable"})
+        body = request.read()
+        assert b'name="runtime_metadata_file"' in body and b"gpu_count: 2" in body
+        return httpx.Response(201, json={"id": "upload-uuid", "status": "submitted"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs: client)
+    monkeypatch.setattr(
+        cli, "_submission_metadata", lambda user, prefill: {"method_name": "Demo"}
+    )
+    result = runner.invoke(
+        cli.submit_app,
+        ["--platform-url", "https://example.org", "--prefill", str(prefill)],
+        input=f"user@example.org\nsecret\n1\n{prediction}\ny\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert f"Path to training/runtime YAML: {runtime}" in result.output
+    assert "[OPTIONAL]" not in result.output

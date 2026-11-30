@@ -33,7 +33,51 @@ def _optional_prompt(label: str, default: str = "") -> str:
     ).strip()
 
 
-def _submission_metadata(user: dict[str, object]) -> dict[str, str]:
+METADATA_FIELDS = (
+    "method_name",
+    "method_type",
+    "method_description",
+    "authors",
+    "team",
+    "organization",
+    "contact",
+    "repository",
+    "commit",
+    "license",
+    "container_image",
+    "entrypoint",
+    "publication_doi",
+    "architecture",
+    "parameter_count",
+    "pretrained",
+    "leakage_statement",
+    "run_command",
+    "notes",
+)
+
+
+def _submission_metadata(
+    user: dict[str, object], prefill: dict[str, object] | None = None
+) -> dict[str, str]:
+    prefill = prefill or {}
+
+    def ask(key: str, label: str, prompt):
+        # Prefilled answers are shown instead of prompted, so repeated
+        # submissions only ask for what is missing from the prefill file.
+        if key not in prefill:
+            return prompt()
+        value = prefill[key]
+        if not isinstance(value, bool):
+            value = "" if value is None else str(value).strip()
+        typer.echo(f"{label}: {value}")
+        return value
+
+    def required(key: str, label: str, default: str | None = None) -> str:
+        return ask(key, label, lambda: typer.prompt(label, default=default).strip())
+
+    def optional(key: str, label: str, default: str = "") -> str:
+        return ask(key, label, lambda: _optional_prompt(label, default))
+
     full_name = " ".join(
         value
         for value in (
@@ -43,26 +87,26 @@ def _submission_metadata(user: dict[str, object]) -> dict[str, str]:
         if value
     )
     metadata = {
-        "method_name": typer.prompt("Method name").strip(),
-        "method_type": typer.prompt(
-            "Method type", default="deterministic_baseline"
-        ).strip(),
-        "method_description": _optional_prompt("Method description"),
-        "authors": _optional_prompt("Authors (comma-separated)", full_name),
-        "team": _optional_prompt("Team"),
-        "organization": _optional_prompt(
-            "Organization", str(user.get("organization") or "")
+        "method_name": required("method_name", "Method name"),
+        "method_type": required(
+            "method_type", "Method type", default="deterministic_baseline"
         ),
-        "contact": _optional_prompt("Contact email", str(user.get("email") or "")),
-        "repository": _optional_prompt("Code repository"),
-        "commit": _optional_prompt("Commit"),
-        "license": _optional_prompt("License", "MIT"),
-        "container_image": _optional_prompt("Container image"),
-        "entrypoint": _optional_prompt("Entrypoint"),
-        "publication_doi": _optional_prompt("Publication DOI"),
-        "architecture": _optional_prompt("Architecture name"),
+        "method_description": optional("method_description", "Method description"),
+        "authors": optional("authors", "Authors (comma-separated)", full_name),
+        "team": optional("team", "Team"),
+        "organization": optional(
+            "organization", "Organization", str(user.get("organization") or "")
+        ),
+        "contact": optional("contact", "Contact email", str(user.get("email") or "")),
+        "repository": optional("repository", "Code repository"),
+        "commit": optional("commit", "Commit"),
+        "license": optional("license", "License", "MIT"),
+        "container_image": optional("container_image", "Container image"),
+        "entrypoint": optional("entrypoint", "Entrypoint"),
+        "publication_doi": optional("publication_doi", "Publication DOI"),
+        "architecture": optional("architecture", "Architecture name"),
     }
-    parameter_count = _optional_prompt("Parameter count (Million)")
+    parameter_count = optional("parameter_count", "Parameter count (Million)")
     if parameter_count:
         try:
             if int(parameter_count) < 0:
@@ -75,14 +119,21 @@ def _submission_metadata(user: dict[str, object]) -> dict[str, str]:
         {
             "parameter_count": parameter_count,
             "pretrained": "on"
-            if typer.confirm("Is the model pretrained? [OPTIONAL]", default=False)
+            if ask(
+                "pretrained",
+                "Is the model pretrained?",
+                lambda: typer.confirm(
+                    "Is the model pretrained? [OPTIONAL]", default=False
+                ),
+            )
             else "",
-            "leakage_statement": typer.prompt(
+            "leakage_statement": required(
+                "leakage_statement",
                 "Leakage statement",
                 default="No test-period target data or forbidden data were used.",
-            ).strip(),
-            "run_command": _optional_prompt("Run command"),
-            "notes": _optional_prompt("Notes"),
+            ),
+            "run_command": optional("run_command", "Run command"),
+            "notes": optional("notes", "Notes"),
         }
     )
     if (

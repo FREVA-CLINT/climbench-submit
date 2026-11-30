@@ -25,6 +25,31 @@ climbench-submit --platform-url http://localhost:8000
 
 The command logs in, lists active task versions, asks for model output and the same metadata as the web form, and confirms the upload. Credentials and short-lived bearer tokens stay in memory. The URL option takes precedence over the environment variable; the development default is `http://localhost:8000`.
 
+The email address and password are read from `CLIMBENCH_EMAIL` and `CLIMBENCH_PASSWORD` when set, and prompted otherwise. They cannot be put in the prefill file. Set the password without leaving it in the shell history:
+
+```bash
+export CLIMBENCH_EMAIL=you@example.org
+read -rs CLIMBENCH_PASSWORD && export CLIMBENCH_PASSWORD
+```
+
+To avoid retyping the same metadata for every submission, pass a YAML file with any of the metadata answers. Prefilled values are printed instead of prompted; only the missing fields are asked:
+
+```bash
+climbench-submit --prefill my-method.yaml
+```
+
+```yaml
+method_name: UNet-infill
+authors: Alan Turing
+organization: Example Lab
+license: MIT
+architecture: UNet
+parameter_count: 12
+pretrained: false
+```
+
+Allowed fields are `method_name`, `method_type`, `method_description`, `authors`, `team`, `organization`, `contact`, `repository`, `commit`, `license`, `container_image`, `entrypoint`, `publication_doi`, `architecture`, `parameter_count`, `pretrained` (true/false), `leakage_statement`, `run_command`, `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). Unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
+
 Accepted prediction inputs are `.nc`/`.netcdf`, a ZIP containing one Zarr v2/v3 dataset, or a local `.zarr` directory. Directories are temporarily packaged with the standard library, leaving source files unchanged. When the platform stores artifacts in S3, the CLI uploads model output in parts straight to the bucket with presigned URLs (like the web form), so large files are not limited by the platform's proxy; otherwise it falls back to a multipart upload to the platform. Compression tasks additionally require the compressed artifact file.
 
 The platform validates declared task requirements before reporting success. It stamps its private prediction copy with the submission UUID and selected task identity. Admins evaluate the stored predictions and attach results; staff must separately accept those results before leaderboard publication. Exact target-coordinate comparisons and scientific data-value checks happen during admin evaluation.

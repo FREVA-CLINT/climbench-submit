@@ -13,7 +13,12 @@ import httpx
 import typer
 import yaml
 
-from climbench_submit.client import _api_error, _optional_prompt, _submission_metadata
+from climbench_submit.client import (
+    METADATA_FIELDS,
+    _api_error,
+    _optional_prompt,
+    _submission_metadata,
+)
 from climbench_submit.metadata import load_runtime_metadata
 
 submit_app = typer.Typer(help="Submit model predictions to ClimBench.")
@@ -180,15 +185,57 @@ def direct_upload(
     return post("complete", {"token": token, "parts": etags})["token"]
 
 
+def load_prefill(path: Path | None) -> dict:
+    """Read submission metadata answers to reuse across submissions."""
+
+    if path is None:
+        return {}
+    try:
+        prefill = yaml.safe_load(path.expanduser().read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise typer.BadParameter(f"Cannot read prefill file: {exc}") from exc
+    if not isinstance(prefill, dict):
+        raise typer.BadParameter("Prefill file must contain a YAML mapping.")
+    allowed = (*METADATA_FIELDS, "runtime_metadata")
+    unknown = sorted(set(prefill) - set(allowed), key=str)
+    if unknown:
+        raise typer.BadParameter(
+            f"Unknown prefill fields: {', '.join(map(str, unknown))}. "
+            f"Allowed: {', '.join(allowed)}."
+        )
+    if "pretrained" in prefill and not isinstance(prefill["pretrained"], bool):
+        raise typer.BadParameter("Prefill field pretrained must be true or false.")
+    return prefill
+
+
 @submit_app.command()
-def submit(platform_url: str | None = typer.Option(None, "--platform-url")):
+def submit(
+    platform_url: str | None = typer.Option(None, "--platform-url"),
+    prefill_path: Path | None = typer.Option(
+        None,
+        "--prefill",
+        dir_okay=False,
+        help="YAML file with submission metadata answers; only missing ones are asked.",
+    ),
+):
+    prefill = load_prefill(prefill_path)
     base = (
         platform_url
         or os.environ.get("CLIMBENCH_PLATFORM_URL")
         or "http://localhost:8000"
     ).rstrip("/")
-    email = typer.prompt("Email address").strip()
-    password = typer.prompt("Password", hide_input=True)
+    # Credentials may come from the environment for repeated submissions; they are
+    # never read from files and stay in memory.
+    email = os.environ.get("CLIMBENCH_EMAIL", "").strip()
+    if email:
+        typer.echo(f"Email address: {email}")
+    else:
+        email = typer.prompt("Email address").strip()
+    password = os.environ.get("CLIMBENCH_PASSWORD")
+    if password:
+        typer.echo("Password: read from CLIMBENCH_PASSWORD")
+    else:
+        password = typer.prompt("Password", hide_input=True)
     try:
         # Large uploads and synchronous validation can exceed the old five-minute timeout.
         with httpx.Client(timeout=httpx.Timeout(None, connect=15.0)) as client:
@@ -225,8 +272,12 @@ def submit(platform_url: str | None = typer.Option(None, "--platform-url")):
                 compressed = Path(
                     typer.prompt("Path to compressed artifact")
                 ).expanduser()
-            runtime_path = _optional_prompt("Path to training/runtime YAML")
-            metadata = _submission_metadata(login.get("user") or {})
+            if "runtime_metadata" in prefill:
+                runtime_path = str(prefill["runtime_metadata"] or "").strip()
+                typer.echo(f"Path to training/runtime YAML: {runtime_path}")
+            else:
+                runtime_path = _optional_prompt("Path to training/runtime YAML")
+            metadata = _submission_metadata(login.get("user") or {}, prefill)
             metadata["selected_task"] = task["id"]
             if not typer.confirm("Submit predictions for evaluation?", default=True):
                 typer.echo("Submission cancelled.")
