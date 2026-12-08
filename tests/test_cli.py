@@ -553,3 +553,15 @@ def test_submitter_comes_from_the_account(monkeypatch):
     assert metadata["method_type"] == ""
     assert not any(text.startswith(("Authors", "Team", "Contact", "License", "Is the model")) for text in prompts)
 
+
+
+@pytest.mark.parametrize(("value", "valid"), [("1.5", True), ("0", True), ("-1", False), ("nan", False), ("inf", False)])
+def test_parameter_count_accepts_fractional_millions(monkeypatch, value, valid):
+    monkeypatch.setattr(client.typer, "prompt", lambda text, default="", **kwargs: default)
+    monkeypatch.setattr(client.typer, "confirm", lambda text, default=False: default)
+    prefill = {"method_name": "UNet", "parameter_count": value}
+    if valid:
+        assert client._submission_metadata({}, prefill)["parameter_count"] == value
+    else:
+        with pytest.raises(client.typer.BadParameter, match="non-negative number"):
+            client._submission_metadata({}, prefill)

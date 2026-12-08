@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 
 import httpx
 import typer
@@ -200,11 +201,11 @@ def _submission_metadata(
     parameter_count = optional("parameter_count", "Parameter count (Million)")
     if parameter_count:
         try:
-            if int(parameter_count) < 0:
+            if not 0 <= float(parameter_count) < math.inf:
                 raise ValueError
         except ValueError as exc:
             raise typer.BadParameter(
-                "Parameter count must be a non-negative integer."
+                "Parameter count must be a non-negative number of millions, for example 1.5."
             ) from exc
     metadata["parameter_count"] = parameter_count
     # Compute resources follow the model questions, as on the platform form.
