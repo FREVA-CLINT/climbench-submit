@@ -40,16 +40,29 @@ climbench-submit --prefill my-method.yaml
 
 ```yaml
 method_name: UNet-infill
-authors: Alan Turing
-organization: Example Lab
+method_type: ml_model
 developer_organization: Model Developers
-license: MIT
+repository: https://github.com/example/unet-infill
 architecture: UNet
 parameter_count: 12
-pretrained: false
 ```
 
-Allowed fields are `method_name`, `method_type`, `method_description`, `authors`, `team`, `organization` (the submitting organization), `contact`, `developer_organization` (the organization that developed the method, if different), `repository`, `commit`, `license`, `container_image`, `entrypoint`, `publication_doi`, `architecture`, `parameter_count`, `pretrained` (true/false), `leakage_statement`, `run_command`, `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). Unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
+Allowed fields are `method_name` (required), `method_type` (`ml_model`, `hybrid`, `physical_model`, `statistical` or `baseline`; optional), `method_description`, `authors` and `organization` (the submitter; both default to your platform account, and the CLI only asks whether to change them), `developer_organization` (the organization that developed the method, if different), `repository`, `commit`, `publication_doi`, `architecture`, `parameter_count`, `compute` (see below), `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). The contact email is always your account's. Fields the platform no longer asks for (`team`, `contact`, `license`, `container_image`, `entrypoint`, `pretrained`, `run_command`, `leakage_confirmed`, `leakage_statement`) are ignored with a warning; other unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
+
+### Compute resources (optional)
+
+The optional `compute` block reports the hardware used, so that `climbench evaluate` can estimate the training and inference cost in A100-80GB-equivalent GPU-hours (shown in the platform's Table tab). `training` lists all stages needed to obtain the submitted model; `inference` the run that generated the submitted forecasts. Each stage needs `accelerator`, `num_accelerators` (≥ 1), `wall_clock_hours` (> 0) and `precision` (`fp32`, `tf32`, `bf16`, `fp16` or `fp8`; for mixed precision the 16-bit type); `label` is optional:
+
+```yaml
+compute:
+  training:
+    - {label: pretraining, accelerator: h100-sxm, num_accelerators: 16, wall_clock_hours: 48, precision: bf16}
+    - {label: rollout fine-tuning, accelerator: a100-sxm-80gb, num_accelerators: 8, wall_clock_hours: 24, precision: bf16}
+  inference:
+    - {accelerator: a100-sxm-80gb, num_accelerators: 1, wall_clock_hours: 2, precision: bf16}
+```
+
+Accelerator ids are those of climbench-core's table (`src/climbench_core/metrics/accelerator_specs.yaml`, e.g. `a100-sxm-80gb`, `h100-sxm`, `mi300x`, `tpu-v5p`); use `other` (with an optional `accelerator_other` name) for anything else, in which case the cost is not computed. The platform rejects unknown ids when you submit and suggests close matches. Without a prefilled `compute` block, the CLI asks whether to add compute resources and then prompts stage by stage.
 
 Accepted prediction inputs are `.nc`/`.netcdf`, a ZIP containing one Zarr v2/v3 dataset, or a local `.zarr` directory. Directories are temporarily packaged with the standard library, leaving source files unchanged. When the platform stores artifacts in S3, the CLI uploads model output in parts straight to the bucket with presigned URLs (like the web form), so large files are not limited by the platform's proxy; otherwise it falls back to a multipart upload to the platform. Compression tasks additionally require the compressed artifact file.
 

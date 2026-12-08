@@ -343,7 +343,6 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
             "organization": "Example Lab",
             "developer_organization": "Model Developers",
             "parameter_count": 12,
-            "pretrained": True,
         },
     )
 
@@ -351,7 +350,6 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
     assert metadata["organization"] == "Example Lab"
     assert metadata["developer_organization"] == "Model Developers"
     assert metadata["parameter_count"] == "12"
-    assert metadata["pretrained"] == "on"
     assert not any(
         text.startswith(
             (
@@ -359,7 +357,7 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
                 "Submitting organization",
                 "Developer organization",
                 "Parameter count",
-                "Is the model",
+                "Change submitter details",
             )
         )
         for text in prompts
@@ -369,19 +367,18 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
 
 def test_prefill_file_validation(tmp_path):
     good = tmp_path / "prefill.yaml"
-    good.write_text("method_name: UNet\npretrained: false\nruntime_metadata: ~/t.yaml\n")
+    # Fields the platform dropped (here pretrained, license, leakage) are ignored with a warning.
+    good.write_text(
+        "method_name: UNet\npretrained: false\nlicense: MIT\nleakage_statement: none\nruntime_metadata: ~/t.yaml\n"
+    )
     assert cli.load_prefill(good) == {
         "method_name": "UNet",
-        "pretrained": False,
         "runtime_metadata": "~/t.yaml",
     }
     assert cli.load_prefill(None) == {}
     bad = tmp_path / "bad.yaml"
     bad.write_text("method_nam: UNet\n")
     with pytest.raises(cli.typer.BadParameter, match="method_nam"):
-        cli.load_prefill(bad)
-    bad.write_text("pretrained: 'no'\n")
-    with pytest.raises(cli.typer.BadParameter, match="true or false"):
         cli.load_prefill(bad)
 
 
@@ -427,3 +424,104 @@ def test_prefilled_runtime_metadata_is_uploaded(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert f"Path to training/runtime YAML: {runtime}" in result.output
     assert "[OPTIONAL]" not in result.output
+
+
+H100_STAGE = {"label": "pretraining", "accelerator": "H100-SXM", "num_accelerators": 16, "wall_clock_hours": 48, "precision": "BF16"}
+
+
+def test_compute_block_is_optional_and_sent_as_json(monkeypatch):
+    monkeypatch.setattr(client.typer, "prompt", lambda text, default="", **kwargs: default)
+    monkeypatch.setattr(client.typer, "confirm", lambda text, default=False: default)
+    base = {"method_name": "UNet"}
+
+    # Without a compute block, submissions stay as before.
+    assert "compute" not in client._submission_metadata({}, base)
+
+    metadata = client._submission_metadata({}, {**base, "compute": {"training": [H100_STAGE], "inference": []}})
+    assert json.loads(metadata["compute"]) == {
+        "training": [
+            {"accelerator": "h100-sxm", "num_accelerators": 16, "wall_clock_hours": 48.0, "precision": "bf16", "label": "pretraining"}
+        ]
+    }
+
+
+def test_compute_stages_can_be_entered_interactively(monkeypatch):
+    answers = iter(["a100-sxm-80gb", 8, 24.0, "bf16"])
+    confirms = iter([True, True, False, False])  # Add compute? one training stage, no more, no inference.
+    monkeypatch.setattr(client.typer, "prompt", lambda text, default="", **kwargs: next(answers))
+    monkeypatch.setattr(client, "_optional_prompt", lambda label, default="": "")
+    monkeypatch.setattr(client.typer, "confirm", lambda text, default=False: next(confirms))
+
+    assert client._prompt_compute() == {
+        "training": [{"accelerator": "a100-sxm-80gb", "num_accelerators": 8, "wall_clock_hours": 24.0, "precision": "bf16"}]
+    }
+
+
+@pytest.mark.parametrize(
+    ("stage", "message"),
+    [
+        ({**H100_STAGE, "wall_clock_hours": None}, "missing wall_clock_hours"),
+        ({**H100_STAGE, "num_accelerators": 0}, "num_accelerators must be >= 1"),
+        ({**H100_STAGE, "precision": "int8"}, "precision one of"),
+        ({**H100_STAGE, "gpus": 4}, "unknown gpus"),
+    ],
+)
+def test_invalid_compute_stages_are_rejected(stage, message):
+    with pytest.raises(client.typer.BadParameter, match=message):
+        client.validate_compute({"training": [stage]})
+
+
+def test_other_accelerator_is_accepted_with_a_warning(capsys):
+    block = client.validate_compute({"inference": [{**H100_STAGE, "accelerator": "other", "accelerator_other": "Custom"}]})
+
+    assert block["inference"][0]["accelerator_other"] == "Custom"
+    assert "will not be computed" in capsys.readouterr().out
+
+
+def test_compute_prompt_follows_the_model_questions(monkeypatch):
+    prompts = []
+
+    def prompt(text, default="", **kwargs):
+        prompts.append(text)
+        return {"Method name": "UNet"}.get(text, default)
+
+    def confirm(text, default=False):
+        prompts.append(text)
+        return default
+
+    monkeypatch.setattr(client.typer, "prompt", prompt)
+    monkeypatch.setattr(client.typer, "confirm", confirm)
+    client._submission_metadata({})
+
+    position = {text.split(" [")[0].split("?")[0]: index for index, text in enumerate(prompts)}
+    assert (
+        position["Parameter count (Million)"]
+        < position["Add compute resources (for the A100-equivalent cost metrics)"]
+        < position["Notes"]
+    )
+
+
+
+def test_submitter_comes_from_the_account(monkeypatch):
+    prompts = []
+
+    def prompt(text, default="", **kwargs):
+        prompts.append(text)
+        return {"Method name": "UNet"}.get(text, default)
+
+    def confirm(text, default=False):
+        prompts.append(text)
+        return default  # Keep the account's submitter details.
+
+    monkeypatch.setattr(client.typer, "prompt", prompt)
+    monkeypatch.setattr(client.typer, "confirm", confirm)
+    user = {"first_name": "Ada", "last_name": "Lovelace", "organization": "Lab", "email": "ada@example.org"}
+
+    metadata = client._submission_metadata(user)
+
+    assert (metadata["authors"], metadata["organization"]) == ("Ada Lovelace", "Lab")
+    assert "contact" not in metadata
+    assert not {"leakage_confirmed", "leakage_statement"} & set(metadata)
+    assert metadata["method_type"] == ""
+    assert not any(text.startswith(("Authors", "Team", "Contact", "License", "Is the model")) for text in prompts)
+

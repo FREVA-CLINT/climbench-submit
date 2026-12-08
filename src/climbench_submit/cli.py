@@ -15,6 +15,7 @@ import yaml
 
 from climbench_submit.client import (
     METADATA_FIELDS,
+    REMOVED_FIELDS,
     _api_error,
     _optional_prompt,
     _submission_metadata,
@@ -197,14 +198,16 @@ def load_prefill(path: Path | None) -> dict:
     if not isinstance(prefill, dict):
         raise typer.BadParameter("Prefill file must contain a YAML mapping.")
     allowed = (*METADATA_FIELDS, "runtime_metadata")
+    removed = sorted(set(prefill) & set(REMOVED_FIELDS), key=str)
+    if removed:
+        typer.echo(f"Warning: ignoring prefill fields no longer used: {', '.join(removed)}.")
+        prefill = {key: value for key, value in prefill.items() if key not in REMOVED_FIELDS}
     unknown = sorted(set(prefill) - set(allowed), key=str)
     if unknown:
         raise typer.BadParameter(
             f"Unknown prefill fields: {', '.join(map(str, unknown))}. "
             f"Allowed: {', '.join(allowed)}."
         )
-    if "pretrained" in prefill and not isinstance(prefill["pretrained"], bool):
-        raise typer.BadParameter("Prefill field pretrained must be true or false.")
     return prefill
 
 
