@@ -341,6 +341,7 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
         {
             "method_name": "UNet",
             "organization": "Example Lab",
+            "developer_organization": "Model Developers",
             "parameter_count": 12,
             "pretrained": True,
         },
@@ -348,10 +349,19 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
 
     assert metadata["method_name"] == "UNet"
     assert metadata["organization"] == "Example Lab"
+    assert metadata["developer_organization"] == "Model Developers"
     assert metadata["parameter_count"] == "12"
     assert metadata["pretrained"] == "on"
     assert not any(
-        text.startswith(("Method name", "Organization", "Parameter count", "Is the model"))
+        text.startswith(
+            (
+                "Method name",
+                "Submitting organization",
+                "Developer organization",
+                "Parameter count",
+                "Is the model",
+            )
+        )
         for text in prompts
     )
     assert "Notes [OPTIONAL]" in prompts

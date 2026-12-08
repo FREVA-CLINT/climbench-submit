@@ -42,13 +42,14 @@ climbench-submit --prefill my-method.yaml
 method_name: UNet-infill
 authors: Alan Turing
 organization: Example Lab
+developer_organization: Model Developers
 license: MIT
 architecture: UNet
 parameter_count: 12
 pretrained: false
 ```
 
-Allowed fields are `method_name`, `method_type`, `method_description`, `authors`, `team`, `organization`, `contact`, `repository`, `commit`, `license`, `container_image`, `entrypoint`, `publication_doi`, `architecture`, `parameter_count`, `pretrained` (true/false), `leakage_statement`, `run_command`, `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). Unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
+Allowed fields are `method_name`, `method_type`, `method_description`, `authors`, `team`, `organization` (the submitting organization), `contact`, `developer_organization` (the organization that developed the method, if different), `repository`, `commit`, `license`, `container_image`, `entrypoint`, `publication_doi`, `architecture`, `parameter_count`, `pretrained` (true/false), `leakage_statement`, `run_command`, `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). Unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
 
 Accepted prediction inputs are `.nc`/`.netcdf`, a ZIP containing one Zarr v2/v3 dataset, or a local `.zarr` directory. Directories are temporarily packaged with the standard library, leaving source files unchanged. When the platform stores artifacts in S3, the CLI uploads model output in parts straight to the bucket with presigned URLs (like the web form), so large files are not limited by the platform's proxy; otherwise it falls back to a multipart upload to the platform. Compression tasks additionally require the compressed artifact file.
 

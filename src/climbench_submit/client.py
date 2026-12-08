@@ -41,6 +41,7 @@ METADATA_FIELDS = (
     "team",
     "organization",
     "contact",
+    "developer_organization",
     "repository",
     "commit",
     "license",
@@ -95,9 +96,15 @@ def _submission_metadata(
         "authors": optional("authors", "Authors (comma-separated)", full_name),
         "team": optional("team", "Team"),
         "organization": optional(
-            "organization", "Organization", str(user.get("organization") or "")
+            "organization",
+            "Submitting organization",
+            str(user.get("organization") or ""),
         ),
         "contact": optional("contact", "Contact email", str(user.get("email") or "")),
+        # The organization that developed the method, which may differ from the submitter's.
+        "developer_organization": optional(
+            "developer_organization", "Developer organization (if different)"
+        ),
         "repository": optional("repository", "Code repository"),
         "commit": optional("commit", "Commit"),
         "license": optional("license", "License", "MIT"),
