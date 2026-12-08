@@ -23,7 +23,7 @@ climbench-submit
 climbench-submit --platform-url http://localhost:8000
 ```
 
-The command logs in, lists active task versions, asks for model output and the same metadata as the web form, and confirms the upload. Credentials and short-lived bearer tokens stay in memory. The URL option takes precedence over the environment variable; the development default is `http://localhost:8000`.
+The command logs in, lists active task versions, asks for model output and the same metadata as the web form, and asks you to confirm the upload, which also accepts the platform's Submission Terms (`/terms/`) and confirms that you have read its Privacy Notice (`/privacy/`). Pressing Enter cancels. Credentials and short-lived bearer tokens stay in memory. The URL option takes precedence over the environment variable; the development default is `http://localhost:8000`.
 
 The email address and password are read from `CLIMBENCH_EMAIL` and `CLIMBENCH_PASSWORD` when set, and prompted otherwise. They cannot be put in the prefill file. Set the password without leaving it in the shell history:
 

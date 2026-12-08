@@ -215,7 +215,7 @@ def _submission_metadata(
         compute = _prompt_compute()
     if compute:
         metadata["compute"] = json.dumps(compute)
-    metadata["notes"] = optional("notes", "Notes")
+    metadata["notes"] = optional("notes", "Notes, including any pre-processing of the inputs and post-processing of the output")
     if not metadata["method_name"]:
         raise typer.BadParameter("Method name is required.")
     return metadata

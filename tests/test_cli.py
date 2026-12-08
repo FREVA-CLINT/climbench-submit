@@ -71,6 +71,7 @@ def test_submission_auth_task_selection_and_upload(tmp_path, monkeypatch):
         assert b'name="selected_task"' in body and b"task-uuid" in body
         assert b'name="prediction_file"' in body and b"model output" in body
         assert b"evaluation_result_netcdf_file" not in body
+        assert b'name="accept_terms"' in body
         return httpx.Response(
             201,
             json={
@@ -98,9 +99,36 @@ def test_submission_auth_task_selection_and_upload(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     assert "upload-uuid" in result.output and "Exact levels deferred" in result.output
+    assert "I accept the climbench Submission Terms (https://example.org/terms/)" in result.output
+    assert "Privacy Notice (https://example.org/privacy/)" in result.output
     assert "private-token" not in result.output
     assert "Uploading" in result.output
     assert len(calls) == 4
+
+
+def test_declining_the_terms_cancels_without_uploading(tmp_path, monkeypatch):
+    prediction = tmp_path / "predictions.nc"
+    prediction.write_bytes(b"model output")
+
+    def handle(request):
+        if request.url.path.endswith("/auth/login/"):
+            return httpx.Response(200, json={"access": "private-token", "user": {}})
+        assert request.method == "GET", "Nothing may be uploaded before the terms are accepted."
+        return httpx.Response(
+            200, json=[{"id": "task-uuid", "task_id": "demo", "version": "1", "name": "Demo", "task_family": "infilling"}]
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs: client)
+    monkeypatch.setattr(cli, "_submission_metadata", lambda user, prefill: {"method_name": "Demo"})
+    # Pressing Enter does not accept: the default answer is no.
+    result = runner.invoke(
+        cli.submit_app,
+        ["--platform-url", "https://example.org"],
+        input=f"user@example.org\nsecret\n1\n{prediction}\n\n\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert "Submission cancelled." in result.output
 
 
 def test_submission_uploads_directly_to_storage(tmp_path, monkeypatch):
@@ -362,7 +390,7 @@ def test_submission_metadata_prefill_skips_prompts(monkeypatch):
         )
         for text in prompts
     )
-    assert "Notes [OPTIONAL]" in prompts
+    assert "Notes, including any pre-processing of the inputs and post-processing of the output [OPTIONAL]" in prompts
 
 
 def test_prefill_file_validation(tmp_path):
@@ -497,7 +525,7 @@ def test_compute_prompt_follows_the_model_questions(monkeypatch):
     assert (
         position["Parameter count (Million)"]
         < position["Add compute resources (for the A100-equivalent cost metrics)"]
-        < position["Notes"]
+        < position["Notes, including any pre-processing of the inputs and post-processing of the output"]
     )
 
 

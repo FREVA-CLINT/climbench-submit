@@ -282,9 +282,17 @@ def submit(
                 runtime_path = _optional_prompt("Path to training/runtime YAML")
             metadata = _submission_metadata(login.get("user") or {}, prefill)
             metadata["selected_task"] = task["id"]
-            if not typer.confirm("Submit predictions for evaluation?", default=True):
+            # Same confirmation as the web form's checkbox; the platform records the acceptance.
+            if not typer.confirm(
+                "Submit predictions for evaluation? (I confirm that I have the right to submit this "
+                "material and that the information provided is accurate to the best of my knowledge. "
+                f"I accept the climbench Submission Terms ({base}/terms/) and have read the Privacy "
+                f"Notice ({base}/privacy/).)",
+                default=False,
+            ):
                 typer.echo("Submission cancelled.")
                 return
+            metadata["accept_terms"] = "on"
             runtime = Path(runtime_path).expanduser() if runtime_path else None
             for path in (compressed, runtime):
                 if path is not None and not path.is_file():
