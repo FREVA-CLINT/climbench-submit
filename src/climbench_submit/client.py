@@ -64,8 +64,8 @@ REMOVED_FIELDS = (
     "leakage_confirmed",
     "leakage_statement",
 )
-# As the platform's method type dropdown.
-METHOD_TYPES = ("ml_model", "hybrid", "physical_model", "statistical", "baseline")
+# Method type is free text, as on the platform form; the examples match its placeholder.
+METHOD_TYPE_EXAMPLES = "ML model, hybrid, physical model, statistical, baseline"
 
 # Compute block: training and inference stage lists, from which climbench evaluate derives
 # A100-equivalent GPU-hours. Accelerator ids are those of climbench-core's accelerator table.
@@ -166,12 +166,10 @@ def _submission_metadata(
         )
         if value
     )
-    method_type = optional("method_type", f"Method type ({', '.join(METHOD_TYPES)})")
-    if method_type and method_type not in METHOD_TYPES:
-        typer.echo(f"Warning: method type {method_type!r} is not one of {', '.join(METHOD_TYPES)}.")
+    # Same order as the platform form: name, type, description.
     metadata = {
         "method_name": required("method_name", "Method name"),
-        "method_type": method_type,
+        "method_type": optional("method_type", f"Method type (e.g. {METHOD_TYPE_EXAMPLES})"),
         "method_description": optional("method_description", "Method description"),
     }
     # The submitter comes from the account, as on the platform form; the contact

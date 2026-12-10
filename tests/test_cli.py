@@ -565,3 +565,22 @@ def test_parameter_count_accepts_fractional_millions(monkeypatch, value, valid):
     else:
         with pytest.raises(client.typer.BadParameter, match="non-negative number"):
             client._submission_metadata({}, prefill)
+
+
+def test_method_type_is_free_text(monkeypatch, capsys):
+    prompts = []
+
+    def prompt(text, default="", **kwargs):
+        prompts.append(text)
+        return {"Method name": "Remapping"}.get(text, "Interpolation baseline" if text.startswith("Method type") else default)
+
+    monkeypatch.setattr(client.typer, "prompt", prompt)
+    monkeypatch.setattr(client.typer, "confirm", lambda text, default=False: default)
+
+    metadata = client._submission_metadata({"first_name": "Ada", "last_name": "Lovelace"})
+
+    assert metadata["method_type"] == "Interpolation baseline"
+    assert any(text.startswith("Method type (e.g. ML model") for text in prompts)
+    # Asked in the platform form's order: name, then type.
+    assert prompts.index("Method name") < next(i for i, text in enumerate(prompts) if text.startswith("Method type"))
+    assert "Warning" not in capsys.readouterr().out

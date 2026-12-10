@@ -1,0 +1,58 @@
+# Prefill answers for `climbench-submit --prefill prefill.yaml`.
+# Every field is optional except method_name: delete a line to be asked for it
+# instead. Credentials, the task and the prediction paths are always prompted.
+
+# Required. Shown on the leaderboard as "method_name (architecture)".
+method_name: UNet-infill
+# Free text, e.g. ML model, hybrid, physical model, statistical, baseline.
+method_type: ML model
+method_description: Convolutional U-Net trained to downscale near-surface temperature.
+
+# The submitter. Both default to your platform account; prefilling either one
+# also skips the "Change submitter details?" question.
+authors: Jane Doe, John Smith
+organization: Example Institute
+
+# The organization that developed the method, if different from the submitter's.
+developer_organization: Model Developers
+repository: https://github.com/example/unet-infill
+commit: 0123456789abcdef0123456789abcdef01234567
+publication_doi: 10.1234/example.2026.001
+architecture: UNet
+# Millions of parameters; fractions allowed, e.g. 1.5.
+parameter_count: 12
+
+# Hardware used, for the A100-80GB-equivalent cost columns ("Train (GPU-h)",
+# "Infer (GPU-h)"). training: every stage needed to obtain the submitted model;
+# inference: the run that produced the submitted forecasts.
+# Per stage: accelerator (an id from climbench-core's accelerator table, e.g.
+# a100-sxm-80gb, h100-sxm, mi300x, tpu-v5p, or `other`), num_accelerators (>= 1),
+# wall_clock_hours (> 0), precision (fp32, tf32, bf16, fp16 or fp8; for mixed
+# precision the 16-bit type); label is optional. With `other`, give the name as
+# accelerator_other; its cost is then not computed. Use `compute: {}` to skip the
+# compute questions without reporting anything.
+compute:
+  training:
+    - label: pretraining
+      accelerator: h100-sxm
+      num_accelerators: 16
+      wall_clock_hours: 48
+      precision: bf16
+    - label: fine-tuning
+      accelerator: other
+      accelerator_other: Example accelerator X1
+      num_accelerators: 4
+      wall_clock_hours: 6.5
+      precision: fp32
+  inference:
+    - accelerator: a100-sxm-80gb
+      num_accelerators: 1
+      wall_clock_hours: 2
+      precision: bf16
+
+# Free text, including any pre-processing of the inputs and post-processing of the output.
+notes: Inputs bilinearly interpolated to the target grid before inference; no post-processing.
+
+# Optional training/runtime YAML written by `climbench-metadata`. The file must
+# exist; use an absolute or ~/ path.
+runtime_metadata: ~/climbench/unet-infill-runtime.yaml

@@ -40,14 +40,14 @@ climbench-submit --prefill my-method.yaml
 
 ```yaml
 method_name: UNet-infill
-method_type: ml_model
+method_type: ML model
 developer_organization: Model Developers
 repository: https://github.com/example/unet-infill
 architecture: UNet
 parameter_count: 12
 ```
 
-Allowed fields are `method_name` (required), `method_type` (`ml_model`, `hybrid`, `physical_model`, `statistical` or `baseline`; optional), `method_description`, `authors` and `organization` (the submitter; both default to your platform account, and the CLI only asks whether to change them), `developer_organization` (the organization that developed the method, if different), `repository`, `commit`, `publication_doi`, `architecture`, `parameter_count`, `compute` (see below), `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). The contact email is always your account's. Fields the platform no longer asks for (`team`, `contact`, `license`, `container_image`, `entrypoint`, `pretrained`, `run_command`, `leakage_confirmed`, `leakage_statement`) are ignored with a warning; other unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
+Allowed fields are `method_name` (required), `method_type` (optional free text, e.g. `ML model`, `hybrid`, `physical model`, `statistical` or `baseline`), `method_description`, `authors` and `organization` (the submitter; both default to your platform account, and the CLI only asks whether to change them), `developer_organization` (the organization that developed the method, if different), `repository`, `commit`, `publication_doi`, `architecture`, `parameter_count`, `compute` (see below), `notes`, and `runtime_metadata` (path to the optional training/runtime YAML; use an absolute or `~/` path). The contact email is always your account's. Fields the platform no longer asks for (`team`, `contact`, `license`, `container_image`, `entrypoint`, `pretrained`, `run_command`, `leakage_confirmed`, `leakage_statement`) are ignored with a warning; other unknown fields are rejected. Credentials, the task, and prediction paths are always prompted.
 
 ### Compute resources (optional)
 
